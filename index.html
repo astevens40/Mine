@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Day Trading Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2a3240;
+    --text: #e6edf3;
+    --muted: #8b97a7;
+    --accent: #2f81f7;
+    --green: #2ea043;
+    --green-bright: #3fb950;
+    --green-flag: #103a1c;
+    --green-flag-bright: #14532d;
+    --red: #f85149;
+    --red-bg: #3d1418;
+    --yellow: #d29922;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  header.app-header {
+    padding: 14px 18px;
+    background: linear-gradient(180deg, #11161f, #0d1117);
+    border-bottom: 1px solid var(--border);
+  }
+  .app-title { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+  .app-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* Tab status bar (date / strength / hot-cold) shown on every tab */
+  .statusbar {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin: 14px;
+  }
+  .statusbar .sb-item { display: flex; align-items: center; gap: 8px; }
+  .statusbar label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .sb-date { font-weight: 700; font-size: 15px; }
+  .strength-val { font-weight: 700; font-size: 16px; min-width: 26px; text-align: center; }
+
+  .toggle {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: .5px;
+    user-select: none;
+    transition: all .15s;
+  }
+  .toggle.hot { background: #3d1c10; color: #ff8c42; border-color: #6b3410; }
+  .toggle.cold { background: #102b3d; color: #4fb8ff; border-color: #10456b; }
+  .float-note { color: var(--muted); font-size: 11px; }
+
+  /* Tab navigation */
+  nav.tabs {
+    display: flex; gap: 4px; flex-wrap: wrap;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  nav.tabs button {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+
+  .tab-panel { display: none; padding: 14px; }
+  .tab-panel.active { display: block; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .card .hint { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+
+  /* Forms */
+  input, select, textarea, button {
+    font-family: inherit;
+    font-size: 14px;
+  }
+  input, select, textarea {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 8px 10px;
+    width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 60px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .grid { display: grid; gap: 12px; }
+  .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 16px;
+    font-weight: 600;
+    cursor: pointer;
+    width: auto;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .btn.danger { background: var(--red); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; user-select: none; }
+  th:hover { color: var(--text); }
+  tbody tr:hover { background: var(--panel-2); }
+  .table-wrap { overflow-x: auto; }
+
+  .flag-float-20 { background: var(--green-flag); }
+  .flag-float-10 { background: var(--green-flag-bright); }
+  .pos { color: var(--green-bright); font-weight: 600; }
+  .neg { color: var(--red); font-weight: 600; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .badge.A { background: #14532d; color: #4ade80; }
+  .badge.B { background: #3a2f10; color: #fde047; }
+  .badge.C { background: #3d1418; color: #fca5a5; }
+
+  /* Signal output */
+  .signal-box { border-radius: 10px; padding: 18px; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: 1px; margin-top: 8px; }
+  .signal-strong { background: #0f3d1f; color: #4ade80; border: 1px solid #1f7a3d; }
+  .signal-wait { background: #3a2f10; color: #fde047; border: 1px solid #7a6311; }
+  .signal-out { background: #3d1418; color: #fca5a5; border: 1px solid #7a2630; }
+
+  .checklist label { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .checklist input { width: auto; }
+
+  .chart-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chart-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .chart-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+  /* Stat tiles */
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .stat .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .v { font-size: 20px; font-weight: 800; margin-top: 4px; }
+
+  .danger-banner {
+    display: none;
+    background: var(--red);
+    color: #fff;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    padding: 16px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    animation: pulse 1s infinite alternate;
+  }
+  @keyframes pulse { from { opacity: .85; } to { opacity: 1; } }
+  body.locked-out { box-shadow: inset 0 0 0 4px var(--red); }
+
+  .target-table td.money { font-weight: 700; color: var(--green-bright); }
+  .small { font-size: 12px; color: var(--muted); }
+  .row-actions button { background: transparent; border: none; color: var(--red); cursor: pointer; font-size: 13px; }
+
+  @media (max-width: 720px) {
+    .grid.cols-2, .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; }
+    .chart-cols { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .chart-frame { height: 320px; }
+  }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="app-title">⚡ Day Trading Dashboard</div>
+  <div class="app-sub">Pre-market scanner · entry signals · trade journal · position sizing — all local, all yours.</div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="scanner" class="active">Pre-Market Scanner</button>
+  <button data-tab="entry">Entry Signal</button>
+  <button data-tab="journal">Trade Journal</button>
+  <button data-tab="calc">Position Sizing</button>
+</nav>
+
+<!-- ============ SCANNER ============ -->
+<section id="tab-scanner" class="tab-panel active">
+  <div class="statusbar" data-statusbar></div>
+
+  <div class="card">
+    <h2>Pre-Market Gap Scanner</h2>
+    <div class="hint">
+      Criteria: Price $1–$20 · Change today &gt; 10% · Relative volume &gt; 5×.
+      Browsers can't read Finviz directly (no CORS), so use the live link or paste tickers below — all flags &amp; scores compute locally.
+    </div>
+
+    <div class="btn-row" style="margin-bottom:12px">
+      <a class="btn" id="finvizLink" target="_blank" rel="noopener">Open live Finviz screener ↗</a>
+      <button class="btn secondary" id="tryFetch">Try auto-fetch via proxy</button>
+    </div>
+
+    <div class="field">
+      <label>Optional CORS proxy URL (prefix). Auto-fetch is best-effort and may be rate-limited / blocked.</label>
+      <input id="proxyUrl" placeholder="e.g. https://corsproxy.io/?url=  (leave blank to skip)" />
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Add / Paste Ticker</h2>
+    <div class="hint">Paste a symbol and fill what you know. Missing numbers just lower the quality score — they don't block the row.</div>
+    <div class="grid cols-4">
+      <div class="field"><label>Ticker</label><input id="sc-ticker" placeholder="ABCD" /></div>
+      <div class="field"><label>Price ($)</label><input id="sc-price" type="number" step="0.01" placeholder="3.45" /></div>
+      <div class="field"><label>% Change</label><input id="sc-change" type="number" step="0.1" placeholder="42" /></div>
+      <div class="field"><label>Rel. Volume (×)</label><input id="sc-relvol" type="number" step="0.1" placeholder="8.2" /></div>
+      <div class="field"><label>Float (millions)</label><input id="sc-float" type="number" step="0.1" placeholder="12" /></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="sc-add">Add to scanner</button>
+      <button class="btn ghost" id="sc-clear">Clear all rows</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Results</h2>
+    <div class="hint">Click a column header to sort. <span class="flag-float-20" style="padding:1px 6px;border-radius:4px">Float &lt; 20M</span> &nbsp; <span class="flag-float-10" style="padding:1px 6px;border-radius:4px">Float &lt; 10M</span></div>
+    <div class="table-wrap">
+      <table id="scannerTable">
+        <thead>
+          <tr>
+            <th data-sort="ticker">Ticker</th>
+            <th data-sort="price">Price</th>
+            <th data-sort="change">% Change</th>
+            <th data-sort="relvol">Rel Vol</th>
+            <th data-sort="float">Float (M)</th>
+            <th data-sort="score">Score</th>
+            <th>News</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ENTRY SIGNAL ============ -->
+<section id="tab-entry" class="tab-panel">
+  <div class="statusbar" data-statusbar></div>
+
+  <div class="card">
+    <h2>Entry Signal Checker</h2>
+    <div class="hint">Type a ticker to load 1-min &amp; 5-min charts, then work the checklist.</div>
+    <div class="btn-row">
+      <input id="entryTicker" placeholder="Enter ticker (e.g. AAPL)" style="max-width:240px" />
+      <button class="btn" id="loadCharts">Load charts</button>
+      <button class="btn secondary" id="entryToScanner">Use last scanner ticker</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Charts <span class="small" id="chartTickerLabel"></span></h2>
+    <div class="chart-cols">
+      <div>
+        <div class="chart-label">1-minute</div>
+        <div class="chart-frame" id="chart1"></div>
+      </div>
+      <div>
+        <div class="chart-label">5-minute</div>
+        <div class="chart-frame" id="chart5"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Setup Checklist</h2>
+    <div class="checklist" id="entryChecklist">
+      <label><input type="checkbox" data-chk="gap"> Gap up 10%+</label>
+      <label><input type="checkbox" data-chk="relvol"> Relative volume 5×+</label>
+      <label><input type="checkbox" data-chk="news"> News catalyst present</label>
+      <label><input type="checkbox" data-chk="float"> Float under 20M</label>
+      <label><input type="checkbox" data-chk="price"> Price $1–$20</label>
+      <label><input type="checkbox" data-chk="pullback"> Pullback forming on front side of move</label>
+    </div>
+    <div class="signal-box signal-out" id="signalBox">STAY OUT</div>
+    <div class="field" style="margin-top:14px">
+      <label>Notes / context</label>
+      <textarea id="entryNotes" placeholder="What's the story? Catalyst, levels, plan..."></textarea>
+    </div>
+  </div>
+</section>
+
+<!-- ============ JOURNAL ============ -->
+<section id="tab-journal" class="tab-panel">
+  <div class="statusbar" data-statusbar></div>
+  <div class="danger-banner" id="dangerBanner">🛑 STOP TRADING TODAY</div>
+
+  <div class="card">
+    <h2>Performance</h2>
+    <div class="stats" id="journalStats"></div>
+  </div>
+
+  <div class="card">
+    <h2>Log a Trade</h2>
+    <div class="grid cols-4">
+      <div class="field"><label>Ticker</label><input id="j-ticker" placeholder="ABCD" /></div>
+      <div class="field"><label>Entry price</label><input id="j-entry" type="number" step="0.01" /></div>
+      <div class="field"><label>Stop loss</label><input id="j-stop" type="number" step="0.01" /></div>
+      <div class="field"><label>Shares</label><input id="j-shares" type="number" step="1" /></div>
+      <div class="field"><label>Exit price</label><input id="j-exit" type="number" step="0.01" /></div>
+      <div class="field"><label>Date / time</label><input id="j-date" type="datetime-local" /></div>
+    </div>
+    <div class="field"><label>Notes</label><textarea id="j-notes" placeholder="Setup, execution, lesson..."></textarea></div>
+    <div class="btn-row">
+      <button class="btn" id="j-add">Add trade</button>
+      <button class="btn secondary" id="j-export">Export CSV</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Trades</h2>
+    <div class="table-wrap">
+      <table id="journalTable">
+        <thead>
+          <tr>
+            <th>Date</th><th>Ticker</th><th>Entry</th><th>Stop</th><th>Shares</th><th>Exit</th>
+            <th>Risk $</th><th>P/L $</th><th>P/L %</th><th>R:R</th><th>Notes</th><th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POSITION SIZING ============ -->
+<section id="tab-calc" class="tab-panel">
+  <div class="statusbar" data-statusbar></div>
+
+  <div class="card">
+    <h2>Position Sizing Calculator (Shares)</h2>
+    <div class="grid cols-4">
+      <div class="field"><label>Account size ($)</label><input id="c-account" type="number" step="1" value="2500" /></div>
+      <div class="field"><label>Risk % per trade</label><input id="c-riskpct" type="number" step="0.1" value="5" /></div>
+      <div class="field"><label>Entry price ($)</label><input id="c-entry" type="number" step="0.01" /></div>
+      <div class="field"><label>Stop loss ($)</label><input id="c-stop" type="number" step="0.01" /></div>
+    </div>
+    <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat"><div class="k">Max shares to buy</div><div class="v" id="c-shares">—</div></div>
+      <div class="stat"><div class="k">Dollar amount at risk</div><div class="v" id="c-risk">—</div></div>
+      <div class="stat"><div class="k">Position cost</div><div class="v" id="c-cost">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Graystone-Style Profit Targets (Shares)</h2>
+    <div class="hint">From your entry &amp; position above.</div>
+    <div class="table-wrap">
+      <table class="target-table" id="shareTargets">
+        <thead><tr><th>Gain</th><th>Target price</th><th>Profit $</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Options Calculator</h2>
+    <div class="grid cols-2">
+      <div class="field"><label>Contract price ($ per share)</label><input id="o-price" type="number" step="0.01" placeholder="1.20" /></div>
+      <div class="field"><label>Contracts</label><input id="o-qty" type="number" step="1" value="1" /></div>
+    </div>
+    <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat"><div class="k">9% stop loss price</div><div class="v" id="o-stop">—</div></div>
+      <div class="stat"><div class="k">Total cost</div><div class="v" id="o-cost">—</div></div>
+      <div class="stat"><div class="k">Risk at stop</div><div class="v" id="o-risk">—</div></div>
+    </div>
+    <div class="table-wrap" style="margin-top:12px">
+      <table class="target-table" id="optionTargets">
+        <thead><tr><th>Gain</th><th>Target contract price</th><th>Profit $ (total)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ============================================================
+   Day Trading Dashboard — single-file app
+   All state in localStorage. No backend, no frameworks.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var TARGET_PCTS = [8, 10, 12, 15, 20];
+  var DAILY_MAX_LOSS = 250;     // 10% of $2,500
+  var STREAK_LOSS_LIMIT = 3;    // consecutive losers
+
+  /* ---------- storage helpers ---------- */
+  function load(key, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(key)); return v === null ? fallback : v; }
+    catch (e) { return fallback; }
+  }
+  function save(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+  var state = {
+    strength: load("dd_strength", 5),
+    market: load("dd_market", "hot"),            // hot | cold
+    scanner: load("dd_scanner", []),             // [{ticker,price,change,relvol,float}]
+    scanSort: load("dd_scanSort", { key: "change", dir: -1 }),
+    entry: load("dd_entry", { ticker: "", checks: {}, notes: "" }),
+    trades: load("dd_trades", [])
+  };
+
+  function floatThreshold() { return state.market === "hot" ? 20 : 10; }
+  function fmtMoney(n) { return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+
+  /* ---------- tabs ---------- */
+  var tabBtns = document.querySelectorAll("nav.tabs button");
+  tabBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      tabBtns.forEach(function (x) { x.classList.remove("active"); });
+      b.classList.add("active");
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+      document.getElementById("tab-" + b.dataset.tab).classList.add("active");
+    });
+  });
+
+  /* ---------- status bar (rendered into every tab) ---------- */
+  function todayStr() {
+    return new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  }
+  function renderStatusbars() {
+    var html =
+      '<div class="sb-item"><span class="sb-date">' + todayStr() + '</span></div>' +
+      '<div class="sb-item"><label>Market strength</label>' +
+        '<button class="btn ghost sb-strength-dn">−</button>' +
+        '<span class="strength-val">' + state.strength + '</span>' +
+        '<button class="btn ghost sb-strength-up">+</button>' +
+        '<span class="float-note">/ 10</span></div>' +
+      '<div class="sb-item">' +
+        '<span class="toggle ' + state.market + ' sb-toggle">' + (state.market === "hot" ? "🔥 HOT" : "❄️ COLD") + '</span>' +
+        '<span class="float-note">Float threshold: &lt; ' + floatThreshold() + 'M</span></div>';
+
+    document.querySelectorAll("[data-statusbar]").forEach(function (el) {
+      el.innerHTML = html;
+      el.querySelector(".sb-strength-dn").onclick = function () { setStrength(state.strength - 1); };
+      el.querySelector(".sb-strength-up").onclick = function () { setStrength(state.strength + 1); };
+      el.querySelector(".sb-toggle").onclick = function () {
+        state.market = state.market === "hot" ? "cold" : "hot";
+        save("dd_market", state.market);
+        renderStatusbars();
+        renderScanner();
+        renderSignal();
+      };
+    });
+  }
+  function setStrength(v) {
+    state.strength = Math.max(1, Math.min(10, v));
+    save("dd_strength", state.strength);
+    renderStatusbars();
+  }
+
+  /* ============================================================
+     TAB 1 — SCANNER
+     ============================================================ */
+  var FINVIZ_URL = "https://finviz.com/screener.ashx?v=152&f=sh_price_u20,sh_relvol_o5,ta_change_u10&ft=4&o=-change";
+  document.getElementById("finvizLink").href = FINVIZ_URL;
+
+  // Quality score: count of criteria met -> A (5-6), B (3-4), C (0-2)
+  function scoreFor(r) {
+    var met = 0, total = 0;
+    // price $1-$20
+    if (r.price != null) { total++; if (r.price >= 1 && r.price <= 20) met++; }
+    // change > 10%
+    if (r.change != null) { total++; if (r.change >= 10) met++; }
+    // relvol > 5
+    if (r.relvol != null) { total++; if (r.relvol >= 5) met++; }
+    // float under threshold
+    if (r.float != null) { total++; if (r.float < floatThreshold()) met++; }
+    var grade = met >= 4 ? "A" : met >= 2 ? "B" : "C";
+    return { met: met, total: total, grade: grade };
+  }
+
+  function renderScanner() {
+    var tbody = document.querySelector("#scannerTable tbody");
+    var rows = state.scanner.slice();
+    var s = state.scanSort;
+    rows.sort(function (a, b) {
+      var av, bv;
+      if (s.key === "ticker") { av = a.ticker || ""; bv = b.ticker || ""; return av < bv ? -s.dir : av > bv ? s.dir : 0; }
+      if (s.key === "score") { av = scoreFor(a).met; bv = scoreFor(b).met; }
+      else { av = a[s.key]; bv = b[s.key]; }
+      av = av == null ? -Infinity : av; bv = bv == null ? -Infinity : bv;
+      return (av - bv) * s.dir;
+    });
+
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="small">No tickers yet — open the live Finviz screener or paste symbols above.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(function (r) {
+      var sc = scoreFor(r);
+      var cls = "";
+      if (r.float != null) {
+        if (r.float < 10) cls = "flag-float-10";
+        else if (r.float < 20) cls = "flag-float-20";
+      }
+      var chCls = (r.change != null && r.change >= 0) ? "pos" : "neg";
+      return '<tr class="' + cls + '">' +
+        '<td><strong>' + (r.ticker || "?") + '</strong></td>' +
+        '<td>' + (r.price != null ? "$" + r.price.toFixed(2) : "—") + '</td>' +
+        '<td class="' + chCls + '">' + (r.change != null ? (r.change > 0 ? "+" : "") + r.change.toFixed(1) + "%" : "—") + '</td>' +
+        '<td>' + (r.relvol != null ? r.relvol.toFixed(1) + "×" : "—") + '</td>' +
+        '<td>' + (r.float != null ? r.float.toFixed(1) : "—") + '</td>' +
+        '<td><span class="badge ' + sc.grade + '">' + sc.grade + '</span> <span class="small">' + sc.met + "/" + sc.total + '</span></td>' +
+        '<td><a href="https://finviz.com/quote.ashx?t=' + encodeURIComponent(r.ticker || "") + '" target="_blank" rel="noopener">News</a></td>' +
+        '<td class="row-actions"><button data-del="' + r.ticker + '">✕</button></td>' +
+        '</tr>';
+    }).join("");
+
+    tbody.querySelectorAll("[data-del]").forEach(function (btn) {
+      btn.onclick = function () {
+        state.scanner = state.scanner.filter(function (r) { return r.ticker !== btn.dataset.del; });
+        save("dd_scanner", state.scanner);
+        renderScanner();
+      };
+    });
+  }
+
+  document.querySelectorAll("#scannerTable th[data-sort]").forEach(function (th) {
+    th.onclick = function () {
+      var k = th.dataset.sort;
+      if (state.scanSort.key === k) state.scanSort.dir *= -1;
+      else state.scanSort = { key: k, dir: k === "ticker" ? 1 : -1 };
+      save("dd_scanSort", state.scanSort);
+      renderScanner();
+    };
+  });
+
+  function addScannerRow(r) {
+    if (!r.ticker) return;
+    r.ticker = r.ticker.toUpperCase().trim();
+    state.scanner = state.scanner.filter(function (x) { return x.ticker !== r.ticker; });
+    state.scanner.push(r);
+    save("dd_scanner", state.scanner);
+    save("dd_lastTicker", r.ticker);
+    renderScanner();
+  }
+
+  document.getElementById("sc-add").onclick = function () {
+    addScannerRow({
+      ticker: document.getElementById("sc-ticker").value,
+      price: num(document.getElementById("sc-price").value),
+      change: num(document.getElementById("sc-change").value),
+      relvol: num(document.getElementById("sc-relvol").value),
+      float: num(document.getElementById("sc-float").value)
+    });
+    ["sc-ticker", "sc-price", "sc-change", "sc-relvol", "sc-float"].forEach(function (id) { document.getElementById(id).value = ""; });
+    document.getElementById("sc-ticker").focus();
+  };
+  document.getElementById("sc-clear").onclick = function () {
+    if (confirm("Clear all scanner rows?")) { state.scanner = []; save("dd_scanner", []); renderScanner(); }
+  };
+
+  // Best-effort auto-fetch via a user-supplied CORS proxy. Parses the Finviz
+  // screener HTML table. Finviz markup changes often, so this is a bonus —
+  // manual entry above is the reliable path.
+  document.getElementById("tryFetch").onclick = function () {
+    var proxy = document.getElementById("proxyUrl").value.trim();
+    if (!proxy) { alert("Auto-fetch needs a CORS proxy prefix. Otherwise use the live Finviz link and paste tickers."); return; }
+    var url = proxy + encodeURIComponent(FINVIZ_URL);
+    var btn = this; btn.textContent = "Fetching…"; btn.disabled = true;
+    fetch(url)
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.text(); })
+      .then(function (html) {
+        var n = parseFinviz(html);
+        alert(n > 0 ? "Loaded " + n + " tickers from Finviz." : "Couldn't parse any rows — Finviz layout may have changed or the proxy stripped content. Use manual entry.");
+      })
+      .catch(function (e) { alert("Auto-fetch failed: " + e.message + "\nUse the live Finviz link + manual paste."); })
+      .finally(function () { btn.textContent = "Try auto-fetch via proxy"; btn.disabled = false; });
+  };
+
+  function parseFinviz(html) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    // Finviz screener rows use class "screener-link-primary" for tickers.
+    var links = doc.querySelectorAll("a.screener-link-primary, a.tab-link");
+    var added = 0;
+    links.forEach(function (a) {
+      var tk = a.textContent.trim();
+      if (!/^[A-Z]{1,6}$/.test(tk)) return;
+      var tr = a.closest("tr");
+      if (!tr) return;
+      var cells = Array.prototype.map.call(tr.querySelectorAll("td"), function (td) { return td.textContent.trim(); });
+      // Heuristic: pull numeric-looking fields. Layout varies, so we grab what we can.
+      var price = null, change = null;
+      cells.forEach(function (c) {
+        var pm = c.match(/^\$?(\d+\.\d{2})$/); if (pm && price == null) price = parseFloat(pm[1]);
+        var cm = c.match(/^(-?\d+(?:\.\d+)?)%$/); if (cm && change == null) change = parseFloat(cm[1]);
+      });
+      addScannerRow({ ticker: tk, price: price, change: change, relvol: null, float: null });
+      added++;
+    });
+    return added;
+  }
+
+  /* ============================================================
+     TAB 2 — ENTRY SIGNAL
+     ============================================================ */
+  function tvWidget(containerId, ticker, interval) {
+    var el = document.getElementById(containerId);
+    el.innerHTML = "";
+    if (!ticker) { el.innerHTML = '<div class="small" style="padding:14px">Enter a ticker and load charts.</div>'; return; }
+    var iframe = document.createElement("iframe");
+    iframe.style.width = "100%"; iframe.style.height = "100%"; iframe.style.border = "0";
+    iframe.frameBorder = "0"; iframe.allowFullscreen = true;
+    var sym = encodeURIComponent(ticker.toUpperCase());
+    // TradingView free advanced-chart embed widget
+    var cfg = {
+      symbol: sym, interval: interval, theme: "dark", style: "1",
+      timezone: "Etc/UTC", locale: "en", hide_side_toolbar: true,
+      allow_symbol_change: false, save_image: false, calendar: false
+    };
+    iframe.src = "https://s.tradingview.com/widgetembed/?frameElementId=" + containerId +
+      "&symbol=" + sym + "&interval=" + interval + "&theme=dark&style=1&timezone=Etc/UTC&locale=en" +
+      "&hideideas=1&hidesidetoolbar=1&saveimage=0&toolbarbg=161b22&studies=[]";
+    el.appendChild(iframe);
+  }
+
+  function loadCharts(ticker) {
+    ticker = (ticker || "").toUpperCase().trim();
+    state.entry.ticker = ticker;
+    save("dd_entry", state.entry);
+    document.getElementById("entryTicker").value = ticker;
+    document.getElementById("chartTickerLabel").textContent = ticker ? "— " + ticker : "";
+    tvWidget("chart1", ticker, "1");
+    tvWidget("chart5", ticker, "5");
+  }
+
+  document.getElementById("loadCharts").onclick = function () { loadCharts(document.getElementById("entryTicker").value); };
+  document.getElementById("entryTicker").addEventListener("keydown", function (e) { if (e.key === "Enter") loadCharts(this.value); });
+  document.getElementById("entryToScanner").onclick = function () {
+    var last = load("dd_lastTicker", "");
+    if (last) loadCharts(last); else alert("No scanner ticker saved yet.");
+  };
+
+  function renderSignal() {
+    var checks = state.entry.checks || {};
+    var n = Object.keys(checks).filter(function (k) { return checks[k]; }).length;
+    var box = document.getElementById("signalBox");
+    var label, cls;
+    // STRONG: all core conditions strong (>=5 of 6, pullback present)
+    if (n >= 5 && checks.pullback) { label = "STRONG SETUP"; cls = "signal-strong"; }
+    else if (n >= 4) { label = "WAIT FOR PULLBACK"; cls = "signal-wait"; }
+    else { label = "STAY OUT"; cls = "signal-out"; }
+    box.textContent = label;
+    box.className = "signal-box " + cls;
+  }
+
+  document.querySelectorAll("#entryChecklist input[type=checkbox]").forEach(function (cb) {
+    cb.checked = !!(state.entry.checks && state.entry.checks[cb.dataset.chk]);
+    cb.onchange = function () {
+      state.entry.checks = state.entry.checks || {};
+      state.entry.checks[cb.dataset.chk] = cb.checked;
+      save("dd_entry", state.entry);
+      renderSignal();
+    };
+  });
+  var entryNotes = document.getElementById("entryNotes");
+  entryNotes.value = state.entry.notes || "";
+  entryNotes.oninput = function () { state.entry.notes = this.value; save("dd_entry", state.entry); };
+
+  /* ============================================================
+     TAB 3 — JOURNAL
+     ============================================================ */
+  function computeTrade(t) {
+    var entry = num(t.entry), stop = num(t.stop), shares = num(t.shares), exit = num(t.exit);
+    var riskPerShare = (entry != null && stop != null) ? Math.abs(entry - stop) : null;
+    var riskDollar = (riskPerShare != null && shares != null) ? riskPerShare * shares : null;
+    var pl = (entry != null && exit != null && shares != null) ? (exit - entry) * shares : null;
+    var plPct = (entry != null && exit != null && entry !== 0) ? ((exit - entry) / entry) * 100 : null;
+    var rr = (pl != null && riskDollar != null && riskDollar !== 0) ? (pl / riskDollar) : null;
+    return { riskPerShare: riskPerShare, riskDollar: riskDollar, pl: pl, plPct: plPct, rr: rr };
+  }
+
+  function isSameDay(iso, ref) {
+    if (!iso) return false;
+    var d = new Date(iso);
+    return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth() && d.getDate() === ref.getDate();
+  }
+
+  function renderJournal() {
+    var tbody = document.querySelector("#journalTable tbody");
+    var trades = state.trades;
+    if (!trades.length) {
+      tbody.innerHTML = '<tr><td colspan="12" class="small">No trades logged yet.</td></tr>';
+    } else {
+      tbody.innerHTML = trades.map(function (t, i) {
+        var c = computeTrade(t);
+        var plCls = c.pl == null ? "" : (c.pl >= 0 ? "pos" : "neg");
+        var dt = t.date ? new Date(t.date).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+        return '<tr>' +
+          '<td>' + dt + '</td>' +
+          '<td><strong>' + (t.ticker || "—") + '</strong></td>' +
+          '<td>' + (t.entry != null ? "$" + (+t.entry).toFixed(2) : "—") + '</td>' +
+          '<td>' + (t.stop != null ? "$" + (+t.stop).toFixed(2) : "—") + '</td>' +
+          '<td>' + (t.shares != null ? t.shares : "—") + '</td>' +
+          '<td>' + (t.exit != null ? "$" + (+t.exit).toFixed(2) : "—") + '</td>' +
+          '<td>' + (c.riskDollar != null ? fmtMoney(c.riskDollar) : "—") + '</td>' +
+          '<td class="' + plCls + '">' + (c.pl != null ? fmtMoney(c.pl) : "—") + '</td>' +
+          '<td class="' + plCls + '">' + (c.plPct != null ? c.plPct.toFixed(1) + "%" : "—") + '</td>' +
+          '<td>' + (c.rr != null ? c.rr.toFixed(2) + "R" : "—") + '</td>' +
+          '<td class="small" style="white-space:normal;max-width:220px">' + (t.notes ? escapeHtml(t.notes) : "") + '</td>' +
+          '<td class="row-actions"><button data-tdel="' + i + '">✕</button></td>' +
+          '</tr>';
+      }).join("");
+      tbody.querySelectorAll("[data-tdel]").forEach(function (btn) {
+        btn.onclick = function () {
+          state.trades.splice(+btn.dataset.tdel, 1);
+          save("dd_trades", state.trades);
+          renderJournal();
+        };
+      });
+    }
+    renderStats();
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function renderStats() {
+    var completed = state.trades.map(computeTrade).filter(function (c) { return c.pl != null; });
+    var total = completed.length;
+    var winners = completed.filter(function (c) { return c.pl > 0; });
+    var losers = completed.filter(function (c) { return c.pl < 0; });
+    var winRate = total ? (winners.length / total) * 100 : 0;
+    var avgWin = winners.length ? winners.reduce(function (s, c) { return s + c.pl; }, 0) / winners.length : 0;
+    var avgLoss = losers.length ? losers.reduce(function (s, c) { return s + c.pl; }, 0) / losers.length : 0;
+    var plRatio = avgLoss !== 0 ? Math.abs(avgWin / avgLoss) : (avgWin > 0 ? Infinity : 0);
+
+    // current streak (from most recent backwards)
+    var streak = 0, streakType = null;
+    for (var i = state.trades.length - 1; i >= 0; i--) {
+      var c = computeTrade(state.trades[i]);
+      if (c.pl == null) continue;
+      var t = c.pl >= 0 ? "W" : "L";
+      if (streakType == null) { streakType = t; streak = 1; }
+      else if (t === streakType) streak++;
+      else break;
+    }
+    var streakStr = streakType ? streak + (streakType === "W" ? "W" : "L") : "—";
+
+    var tiles = [
+      ["Total trades", total],
+      ["Win rate", winRate.toFixed(0) + "%"],
+      ["Avg winner", fmtMoney(avgWin)],
+      ["Avg loser", fmtMoney(avgLoss)],
+      ["P/L ratio", plRatio === Infinity ? "∞" : plRatio.toFixed(2)],
+      ["Current streak", streakStr]
+    ];
+    document.getElementById("journalStats").innerHTML = tiles.map(function (t, i) {
+      var vCls = "";
+      if (i === 2) vCls = "pos";
+      if (i === 3 && avgLoss < 0) vCls = "neg";
+      if (i === 5 && streakType) vCls = streakType === "W" ? "pos" : "neg";
+      return '<div class="stat"><div class="k">' + t[0] + '</div><div class="v ' + vCls + '">' + t[1] + '</div></div>';
+    }).join("");
+
+    checkDangerLimits(completed);
+  }
+
+  function checkDangerLimits(completed) {
+    var ref = new Date();
+    // today's realized P/L
+    var todayPL = 0;
+    state.trades.forEach(function (t) {
+      var c = computeTrade(t);
+      if (c.pl != null && isSameDay(t.date, ref)) todayPL += c.pl;
+    });
+    // consecutive losers (most recent)
+    var consecLosers = 0;
+    for (var i = state.trades.length - 1; i >= 0; i--) {
+      var c = computeTrade(state.trades[i]);
+      if (c.pl == null) continue;
+      if (c.pl < 0) consecLosers++; else break;
+    }
+    var hitLoss = todayPL <= -DAILY_MAX_LOSS;
+    var hitStreak = consecLosers >= STREAK_LOSS_LIMIT;
+    var banner = document.getElementById("dangerBanner");
+    if (hitLoss || hitStreak) {
+      var reasons = [];
+      if (hitLoss) reasons.push("Down " + fmtMoney(todayPL) + " today (limit " + fmtMoney(-DAILY_MAX_LOSS) + ")");
+      if (hitStreak) reasons.push(consecLosers + " losers in a row");
+      banner.innerHTML = "🛑 STOP TRADING TODAY<br><span style='font-size:13px;font-weight:600'>" + reasons.join(" · ") + "</span>";
+      banner.style.display = "block";
+      document.body.classList.add("locked-out");
+    } else {
+      banner.style.display = "none";
+      document.body.classList.remove("locked-out");
+    }
+  }
+
+  document.getElementById("j-add").onclick = function () {
+    var t = {
+      ticker: (document.getElementById("j-ticker").value || "").toUpperCase().trim(),
+      entry: num(document.getElementById("j-entry").value),
+      stop: num(document.getElementById("j-stop").value),
+      shares: num(document.getElementById("j-shares").value),
+      exit: num(document.getElementById("j-exit").value),
+      date: document.getElementById("j-date").value || new Date().toISOString(),
+      notes: document.getElementById("j-notes").value || ""
+    };
+    if (!t.ticker) { alert("Ticker required."); return; }
+    state.trades.push(t);
+    save("dd_trades", state.trades);
+    ["j-ticker", "j-entry", "j-stop", "j-shares", "j-exit", "j-notes"].forEach(function (id) { document.getElementById(id).value = ""; });
+    renderJournal();
+  };
+
+  document.getElementById("j-export").onclick = function () {
+    var headers = ["Date", "Ticker", "Entry", "Stop", "Shares", "Exit", "RiskPerShare", "RiskDollar", "PL_Dollar", "PL_Pct", "RR", "Notes"];
+    var rows = state.trades.map(function (t) {
+      var c = computeTrade(t);
+      return [
+        t.date || "", t.ticker || "", t.entry, t.stop, t.shares, t.exit,
+        c.riskPerShare, c.riskDollar, c.pl, c.plPct != null ? c.plPct.toFixed(2) : "", c.rr != null ? c.rr.toFixed(2) : "",
+        '"' + String(t.notes || "").replace(/"/g, '""') + '"'
+      ].join(",");
+    });
+    var csv = headers.join(",") + "\n" + rows.join("\n");
+    var blob = new Blob([csv], { type: "text/csv" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "trade_journal_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  /* ============================================================
+     TAB 4 — POSITION SIZING
+     ============================================================ */
+  function renderShareCalc() {
+    var account = num(document.getElementById("c-account").value);
+    var riskPct = num(document.getElementById("c-riskpct").value);
+    var entry = num(document.getElementById("c-entry").value);
+    var stop = num(document.getElementById("c-stop").value);
+
+    var riskDollar = (account != null && riskPct != null) ? account * riskPct / 100 : null;
+    var riskPerShare = (entry != null && stop != null) ? Math.abs(entry - stop) : null;
+    var shares = (riskDollar != null && riskPerShare != null && riskPerShare > 0) ? Math.floor(riskDollar / riskPerShare) : null;
+    var cost = (shares != null && entry != null) ? shares * entry : null;
+
+    document.getElementById("c-shares").textContent = shares != null ? shares.toLocaleString() : "—";
+    document.getElementById("c-risk").textContent = riskDollar != null ? fmtMoney(riskDollar) : "—";
+    document.getElementById("c-cost").textContent = cost != null ? fmtMoney(cost) : "—";
+
+    var tbody = document.querySelector("#shareTargets tbody");
+    if (entry == null || shares == null) {
+      tbody.innerHTML = '<tr><td colspan="3" class="small">Enter entry &amp; stop to see targets.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = TARGET_PCTS.map(function (p) {
+      var price = entry * (1 + p / 100);
+      var profit = (price - entry) * shares;
+      return '<tr><td>+' + p + '%</td><td>$' + price.toFixed(2) + '</td><td class="money">' + fmtMoney(profit) + '</td></tr>';
+    }).join("");
+  }
+  ["c-account", "c-riskpct", "c-entry", "c-stop"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", function () {
+      save("dd_calc", {
+        account: document.getElementById("c-account").value,
+        riskpct: document.getElementById("c-riskpct").value,
+        entry: document.getElementById("c-entry").value,
+        stop: document.getElementById("c-stop").value
+      });
+      renderShareCalc();
+    });
+  });
+
+  function renderOptionCalc() {
+    var price = num(document.getElementById("o-price").value);
+    var qty = num(document.getElementById("o-qty").value) || 1;
+    var multiplier = 100; // 1 contract = 100 shares
+
+    var stop = price != null ? price * (1 - 0.09) : null;     // 9% stop
+    var cost = price != null ? price * multiplier * qty : null;
+    var riskAtStop = (price != null && stop != null) ? (price - stop) * multiplier * qty : null;
+
+    document.getElementById("o-stop").textContent = stop != null ? "$" + stop.toFixed(2) : "—";
+    document.getElementById("o-cost").textContent = cost != null ? fmtMoney(cost) : "—";
+    document.getElementById("o-risk").textContent = riskAtStop != null ? fmtMoney(riskAtStop) : "—";
+
+    var tbody = document.querySelector("#optionTargets tbody");
+    if (price == null) { tbody.innerHTML = '<tr><td colspan="3" class="small">Enter a contract price.</td></tr>'; return; }
+    tbody.innerHTML = TARGET_PCTS.map(function (p) {
+      var target = price * (1 + p / 100);
+      var profit = (target - price) * multiplier * qty;
+      return '<tr><td>+' + p + '%</td><td>$' + target.toFixed(2) + '</td><td class="money">' + fmtMoney(profit) + '</td></tr>';
+    }).join("");
+  }
+  ["o-price", "o-qty"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", function () {
+      save("dd_opt", { price: document.getElementById("o-price").value, qty: document.getElementById("o-qty").value });
+      renderOptionCalc();
+    });
+  });
+
+  /* ---------- restore persisted calc inputs ---------- */
+  (function restoreCalc() {
+    var c = load("dd_calc", null);
+    if (c) { ["account", "riskpct", "entry", "stop"].forEach(function (k) { if (c[k] != null) document.getElementById("c-" + k).value = c[k]; }); }
+    var o = load("dd_opt", null);
+    if (o) { if (o.price != null) document.getElementById("o-price").value = o.price; if (o.qty != null) document.getElementById("o-qty").value = o.qty; }
+  })();
+
+  /* ---------- initial render ---------- */
+  renderStatusbars();
+  renderScanner();
+  loadCharts(state.entry.ticker || "");
+  renderSignal();
+  renderJournal();
+  renderShareCalc();
+  renderOptionCalc();
+})();
+</script>
+</body>
+</html>
